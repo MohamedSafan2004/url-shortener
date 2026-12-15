@@ -4,6 +4,7 @@ import { logger } from "../lib/logger.js";
 
 export const requestLogger = pinoHttp({
   logger,
+  autoLogging: { ignore: (req) => req.url?.startsWith("/docs") ?? false },
   serializers: {
     req: (req) => ({ method: req.method, url: req.url }),
     res: (res) => ({ statusCode: res.statusCode }),
