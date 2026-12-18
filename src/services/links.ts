@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { deleteCachedUrl } from "../cache/index.js";
-import { env } from "../config/env.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { AppError } from "../lib/errors.js";
 import { prisma } from "../lib/prisma.js";
@@ -17,10 +16,10 @@ const linkFields = {
 
 type LinkRecord = Prisma.LinkGetPayload<{ select: typeof linkFields }>;
 
-function toResponse({ _count, ...link }: LinkRecord) {
+function toResponse({ _count, ...link }: LinkRecord, baseUrl: string) {
   return {
     ...link,
-    shortUrl: new URL(link.code, env.PUBLIC_URL).toString(),
+    shortUrl: new URL(link.code, baseUrl).toString(),
     clicks: _count.clicks,
   };
 }
@@ -29,7 +28,11 @@ function isDuplicate(error: unknown) {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-export async function createLink(userId: string, { url, code, expiresAt }: CreateLinkInput) {
+export async function createLink(
+  userId: string,
+  { url, code, expiresAt }: CreateLinkInput,
+  baseUrl: string,
+) {
   // a random code can collide, so retry; a custom one is the user's choice and fails immediately
   const attempts = code ? 1 : 3;
 
@@ -44,7 +47,7 @@ export async function createLink(userId: string, { url, code, expiresAt }: Creat
         },
         select: linkFields,
       });
-      return toResponse(link);
+      return toResponse(link, baseUrl);
     } catch (error) {
       if (!isDuplicate(error)) throw error;
     }
@@ -53,7 +56,11 @@ export async function createLink(userId: string, { url, code, expiresAt }: Creat
   throw new AppError(409, "This code is already taken");
 }
 
-export async function listLinks(userId: string, { page, limit, search, status }: ListLinksQuery) {
+export async function listLinks(
+  userId: string,
+  { page, limit, search, status }: ListLinksQuery,
+  baseUrl: string,
+) {
   const filters: Prisma.LinkWhereInput[] = [{ userId }];
   const now = new Date();
 
@@ -85,7 +92,7 @@ export async function listLinks(userId: string, { page, limit, search, status }:
   ]);
 
   return {
-    data: links.map(toResponse),
+    data: links.map((link) => toResponse(link, baseUrl)),
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
   };
 }
@@ -97,8 +104,8 @@ async function findOwnedLink(userId: string, id: string) {
   return link;
 }
 
-export async function getLink(userId: string, id: string) {
-  return toResponse(await findOwnedLink(userId, id));
+export async function getLink(userId: string, id: string, baseUrl: string) {
+  return toResponse(await findOwnedLink(userId, id), baseUrl);
 }
 
 export async function deleteLink(userId: string, id: string) {
