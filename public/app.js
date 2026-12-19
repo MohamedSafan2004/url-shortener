@@ -121,6 +121,9 @@ $("form").onsubmit = async (event) => {
   event.preventDefault();
   $("error").textContent = "";
   $("submit").disabled = true;
+  $("submit").textContent = "Shortening…";
+  // the first request after a quiet period can take a few seconds
+  const slow = setTimeout(() => ($("submit").textContent = "Still working, almost there…"), 3000);
 
   let url = $("url").value.trim();
   if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
@@ -141,7 +144,9 @@ $("form").onsubmit = async (event) => {
   } catch (error) {
     $("error").textContent = message(error);
   } finally {
+    clearTimeout(slow);
     $("submit").disabled = false;
+    $("submit").textContent = "Shorten link";
   }
 };
 
